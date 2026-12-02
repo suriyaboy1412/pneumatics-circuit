@@ -115,6 +115,7 @@ body.test #who.on{display:block}
   <button class="btn" id="reset" title="รีเซ็ตกระบอกสูบ">↺<span class="lb"> รีเซ็ตกระบอกสูบ</span></button>
   <select id="ex" class="btn"></select>
   <button class="btn" id="clr" title="ล้างทั้งหมด">🗑<span class="lb"> ล้างทั้งหมด</span></button>
+  <button class="btn" id="stkb" title="โหมดกดค้าง: แตะปุ่มวาล์วครั้งเดียวให้ค้างไว้ แตะอีกครั้งเพื่อปล่อย (ใช้กดหลายปุ่มพร้อมกัน)">📌<span class="lb"> กดค้าง</span></button>
   <button class="btn" id="dscb" title="เปิด/ปิดคำอธิบาย">💬<span class="lb"> คำอธิบาย</span></button>
   <button class="btn" id="help" title="วิธีใช้">❓<span class="lb"> วิธีใช้</span></button>
   <button class="btn toggleSide" id="tgl" title="แผงข้อมูล">☰<span class="lb"> แผงข้อมูล</span></button>
@@ -122,7 +123,7 @@ body.test #who.on{display:block}
  <div id="pal"></div>
  <div id="cv">
   <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
-  <div id="zoom"><button class="btn" id="zdsc" title="เปิด/ปิดคำอธิบาย">💬</button><button class="btn" id="zfs" title="วาดวงจรเต็มจอ (พับแผงอื่นทั้งหมด)">⛶</button><button class="btn" id="zp" title="ซ่อน/แสดงแถบอุปกรณ์">🧰</button><button class="btn" id="fsrun" title="หยุด/เดินเครื่อง">⏸</button><button class="btn" id="zi">＋</button><button class="btn" id="zo">－</button><button class="btn" id="zf">⤢</button><button class="btn red" id="zd" title="ลบที่เลือก">🗑</button></div>
+  <div id="zoom"><button class="btn" id="zstk" title="โหมดกดค้าง (กดหลายปุ่มพร้อมกัน)">📌</button><button class="btn" id="zdsc" title="เปิด/ปิดคำอธิบาย">💬</button><button class="btn" id="zfs" title="วาดวงจรเต็มจอ (พับแผงอื่นทั้งหมด)">⛶</button><button class="btn" id="zp" title="ซ่อน/แสดงแถบอุปกรณ์">🧰</button><button class="btn" id="fsrun" title="หยุด/เดินเครื่อง">⏸</button><button class="btn" id="zi">＋</button><button class="btn" id="zo">－</button><button class="btn" id="zf">⤢</button><button class="btn red" id="zd" title="ลบที่เลือก">🗑</button></div>
   <div id="who"></div><div id="armed"></div><div id="bar"></div>
  </div>
  <div id="side">
@@ -705,13 +706,15 @@ function restore(s){const o=JSON.parse(s),old={};comps.forEach(c=>old[c.id]=c);
  wires=o.w;seq=Math.max(seq,o.seq);sel=null;pend=null;netsDirty=true;refreshProps();updUndo()}
 function undo(){if(ui!='edit'||!hist.length)return;fut.push(snap());restore(hist.pop());toast('ย้อนกลับแล้ว')}
 function redo(){if(ui!='edit'||!fut.length)return;hist.push(snap());restore(fut.pop())}
-const ptrs=new Map();let mode=null,drag=null,pend=null,wf=null,wm=null,moved=false,pan=null,pinch0=null;const heldBy=new Map();
+const ptrs=new Map();let mode=null,drag=null,pend=null,wf=null,wm=null,moved=false,pan=null,pinch0=null;const heldBy=new Map();let stick=false;
 function connect(a,b){const s=snap(),m=addWire(a,b);if(m)toast(m,1);else{hist.push(s);fut.length=0;updUndo()}sel=null;refreshProps()}
 svg.addEventListener('pointerdown',e=>{
  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
  initAudio();
  if(ptrs.size==1&&palSel&&ui=='edit'){svg.setPointerCapture(e.pointerId);mode='place';moved=false;pan={x:e.clientX,y:e.clientY,vx:vw.x,vy:vw.y};return}
- if(ptrs.size==2){const[a,b]=[...ptrs.values()],r=svg.getBoundingClientRect(),s=vw.w/r.width,mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top;
+ const onBtn=!!(e.target.closest&&e.target.closest('[data-btn]'));
+ if(ptrs.size>1&&heldBy.size&&!onBtn)return;
+ if(ptrs.size==2&&!onBtn){const[a,b]=[...ptrs.values()],r=svg.getBoundingClientRect(),s=vw.w/r.width,mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top;
   pinch0={d:Math.hypot(a.x-b.x,a.y-b.y)||1,w:vw.w,wx:vw.x+mx*s,wy:vw.y+my*s};mode='pinch';drag=null;wf=null;pan=null;return}
  svg.setPointerCapture(e.pointerId);
  const t=e.target;
@@ -723,7 +726,7 @@ svg.addEventListener('pointerdown',e=>{
   if(side=='B'){if(ui=='edit'&&0)return;c.props.open=!c.props.open;sValve();return}
   if(side=='D'){c.props.water=0;c.dr=false;sClick();toast(c.props.name+': ปล่อยน้ำทิ้งแล้ว');return}
   const ty=side=='L'?c.props.L:c.props.Rt;sClick();
-  if(ty=='lever'||ty=='plock')c.lat[side]=!c.lat[side];else{held.add(id+':'+side);heldBy.set(e.pointerId,id+':'+side)}}
+  if(ty=='lever'||ty=='plock')c.lat[side]=!c.lat[side];else if(stick||e.shiftKey){const k=id+':'+side;if(held.has(k)){held.delete(k);sRelease()}else held.add(k)}else{held.add(id+':'+side);heldBy.set(e.pointerId,id+':'+side)}}
  else if(ce&&ui=='edit'){const c=comps.find(x=>x.id==ce.dataset.comp);sel='c:'+c.id;dragSnap=snap();mode='drag';drag={c,dx:pt.x-c.x,dy:pt.y-c.y};pend=null;refreshProps()}
  else if(we&&ui=='edit'){sel='w:'+we.dataset.wire;mode=null;pend=null;refreshProps()}
  else{sel=null;pend=null;mode='pan';pan={x:e.clientX,y:e.clientY,vx:vw.x,vy:vw.y};refreshProps()}});
@@ -1145,6 +1148,8 @@ $('snd').onclick=()=>{initAudio();soundOn=!soundOn;$('snd').textContent=soundOn?
 $('tidy').onclick=tidyAll;$('chk').onclick=()=>{if(ui=='edit')showCheck()};$('undo').onclick=undo;$('redo').onclick=redo;updUndo();
 const setDsc=on=>{document.body.classList.toggle('nodesc',!on);$('dscb').classList.toggle('on',on);$('zdsc').classList.toggle('on',on);try{sessionStorage.setItem('pneuDsc',on?'1':'0')}catch(e){}};
 $('dscb').onclick=$('zdsc').onclick=()=>setDsc(document.body.classList.contains('nodesc'));
+const setStick=on=>{stick=on;$('stkb').classList.toggle('on',on);$('zstk').classList.toggle('on',on);if(!on)held.clear();toast(on?'กดค้าง: แตะปุ่มวาล์วเพื่อค้างไว้ แตะอีกครั้งเพื่อปล่อย':'ปิดโหมดกดค้างแล้ว')};
+$('stkb').onclick=$('zstk').onclick=()=>setStick(!stick);
 let _d=true;try{_d=sessionStorage.getItem('pneuDsc')!='0'}catch(e){}setDsc(_d);
 let fsApi=false;
 function setFull(on){document.body.classList.toggle('full',on);$('zfs').classList.toggle('on',on);$('zfs').textContent=on?'⤡':'⛶';$('zfs').title=on?'ออกจากโหมดเต็มจอ':'วาดวงจรเต็มจอ';
