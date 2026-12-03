@@ -208,7 +208,7 @@ function portsOf(c){
   if(g.k==3){add('2',x+R(Z*.5),top,0,-1);add('1',x+R(Z*.25),bot,0,1);add('3',x+R(Z*.75),bot,0,1)}
   else if(g.k==4){add('4',x+R(Z*.25),top,0,-1);add('2',x+R(Z*.75),top,0,-1);add('1',x+R(Z*.25),bot,0,1);add('3',x+R(Z*.75),bot,0,1)}
   else{add('4',x+R(Z*.25),top,0,-1);add('2',x+R(Z*.75),top,0,-1);add('5',x+R(Z/6),bot,0,1);add('1',x+R(Z/2),bot,0,1);add('3',x+R(Z*5/6),bot,0,1)}
-  if(p.L=='pilot')add('zl',0,T+Z/2,-1,0,g.k>=4?'14':(p.no?'10':'12'));
+  if(p.L=='pilot'||p.L=='tdelay')add('zl',0,T+Z/2,-1,0,g.k>=4?'14':(p.no?'10':'12'));
   if(g.k>=4&&p.Rt=='pilot')add('zr',g.W,T+Z/2,1,0,'12');
   break}
  }
@@ -264,6 +264,7 @@ function act(c,side){
  if(t=='spring')return false;
  if(held.has(c.id+':'+side))return true;
  if((t=='lever'||t=='plock')&&c.lat[side])return true;
+ if(t=='tdelay')return!!c.tdOn;
  if(t=='pilot'){const q=PL[c.id+':'+(side=='L'?'zl':'zr')];return!!q&&q.lvl>.5}
  if((t=='roller'||t=='roller1')&&p.att){const cy=comps.find(x=>x.id==p.att);if(cy){const at=p.at=='start'?cy.pos<.03:cy.pos>.97;if(t=='roller1')return at&&(p.at=='start'?(cy.dir||0)<=0:(cy.dir||0)>=0);return at}}
  return false}
@@ -309,6 +310,7 @@ function thr(c,port,into){
 const spd=(a,b)=>Math.min(1,a,b)*Math.max(1,a,b);
 function stepSim(dt){
  for(let i=0;i<3;i++){updValves();solve()}
+ comps.forEach(c=>{if(c.type=='valve'&&c.props.L=='tdelay'){const q=PL[c.id+':zl'],td=c.props.td||3;if(q&&q.lvl>.5){c.tdT=Math.min(td,(c.tdT||0)+dt);if(c.tdT>=td)c.tdOn=true}else{c.tdT=Math.max(0,(c.tdT||0)-dt*8);c.tdOn=false}}});
  comps.forEach(c=>{
   c.slide+=(c.s-c.slide)*Math.min(1,dt*14);if(Math.abs(c.s-c.slide)<.003)c.slide=c.s;
   if(c.type=='tank'||c.type=='filter'||c.type=='wsep'){const q=PL[c.id+':in'];if(q&&q.st=='P'&&!c.dr)c.props.water=Math.min(1,(c.props.water||0)+dt*.02);
@@ -451,6 +453,9 @@ function dValve(g,c,s){const G=vg(c),p=c.props,Z=G.S,T=40,mid=T+Z/2,tx=G.AW+c.sl
   if(p.L=='roller'||p.L=='roller1'){S(g,'circle',{cx:gx-14,cy:mid,r:7,fill:aL?'#fb923c':'#fff',stroke:INK,'stroke-width':2});line(g,gx-7,mid,gx,mid);if(p.L=='roller1'){line(g,gx-24,mid+13,gx-4,mid+13,INK,1.5);S(g,'path',{d:`M${gx-4} ${mid+13}l-6 -3.5v7z`,fill:INK})}}
   if(p.L=='plock'){S(g,'rect',{x:gx-24,y:mid-10,width:6,height:20,fill:aL?'#dc2626':'#fff',stroke:INK,'stroke-width':2});line(g,gx-18,mid,gx,mid);line(g,gx-27,mid-14,gx-27,mid-5,INK,1.6);line(g,gx-27,mid-14,gx-14,mid-14,INK,1.6)}
   if(p.L=='pilot'){const col=pcol(lv(c,'zl'));line(g,0,mid,gx,mid,col,2,{'stroke-dasharray':'5 3'});S(g,'path',{d:`M${gx-14} ${mid-5}L${gx-6} ${mid}L${gx-14} ${mid+5}Z`,fill:col})}
+  if(p.L=='tdelay'){const col=pcol(lv(c,'zl')),pr=Math.min(1,(c.tdT||0)/(p.td||3));line(g,0,mid,gx,mid,col,2,{'stroke-dasharray':'5 3'});S(g,'path',{d:`M${gx-14} ${mid-5}L${gx-6} ${mid}L${gx-14} ${mid+5}Z`,fill:col});
+   S(g,'rect',{x:gx-46,y:mid-24,width:30,height:11,rx:5.5,fill:'#fff',stroke:INK,'stroke-width':1.6});S(g,'rect',{x:gx-45,y:mid-23,width:28*pr,height:9,rx:4.5,fill:BL,opacity:.55});
+   line(g,gx-31,mid-13,gx-31,mid,INK,1.4);line(g,gx-50,mid-6,gx-40,mid+6,INK,1.8);txt(g,gx-31,mid-28,'⏱ '+(p.td||3)+' s',9,'#475569',600,'middle')}
   if(p.L!='pilot'||1)btnRect(g,c.id+':L',gx-32,mid-16,32,32);
   if(Rt=='spring'){zig(g,gr,G.W,mid);line(g,G.W,mid-12,G.W,mid+12,INK,3)}
   if(Rt=='pilot'){const col=pcol(lv(c,'zr'));line(g,gr,mid,G.W,mid,col,2,{'stroke-dasharray':'5 3'});S(g,'path',{d:`M${gr+14} ${mid-5}L${gr+6} ${mid}L${gr+14} ${mid+5}Z`,fill:col})}
@@ -469,6 +474,8 @@ function dValve(g,c,s){const G=vg(c),p=c.props,Z=G.S,T=40,mid=T+Z/2,tx=G.AW+c.sl
   if(p.L=='lever'){cap(lx,'url(#gDark)');line(g,lx+4,mid,lx-12,mid-(aL?4:16),'#475569',5);S(g,'circle',{cx:lx-12,cy:mid-(aL?4:16),r:5,fill:aL?'#3b82f6':'#e2e8f0',stroke:'#334155'})}
   if(p.L=='plock'){cap(lx,'url(#gDark)');S(g,'rect',{x:lx-8+off,y:mid-5,width:10,height:10,fill:'#475569'});S(g,'circle',{cx:lx-12+off,cy:mid,r:10,fill:'url(#gRed)',stroke:'#7f1d1d'});S(g,'circle',{cx:lx-12+off,cy:mid,r:13,fill:'none',stroke:'#eab308','stroke-width':2.5,'stroke-dasharray':'4 3'})}
   if(p.L=='roller'||p.L=='roller1'){cap(lx,'url(#gDark)');line(g,lx+4,mid,lx-8+off,mid,'#475569',5);S(g,'circle',{cx:lx-14+off,cy:mid,r:10,fill:aL?'#fb923c':'#e2e8f0',stroke:'#334155','stroke-width':2});S(g,'circle',{cx:lx-14+off,cy:mid,r:3,fill:'#334155'})}
+  if(p.L=='tdelay'){const pr=Math.min(1,(c.tdT||0)/(p.td||3));cap(lx,'url(#gBlue)');line(g,lx,mid,0,mid,'#334155',6);hex(g,lx-10,mid-5,10,10);S(g,'circle',{cx:0,cy:mid,r:3.5,fill:pcol(lv(c,'zl'))});
+   S(g,'rect',{x:lx-6,y:mid-34,width:34,height:14,rx:7,fill:'#e2e8f0',stroke:'#334155','stroke-width':2});S(g,'rect',{x:lx-4,y:mid-32,width:30*pr,height:10,rx:5,fill:'#3b82f6'});txt(g,lx+11,mid-38,'⏱ '+(p.td||3)+' s',9,'#475569',600,'middle')}
   if(p.L=='pilot'){cap(lx,'url(#gBlue)');line(g,lx,mid,0,mid,'#334155',6);hex(g,lx-10,mid-5,10,10);S(g,'circle',{cx:0,cy:mid,r:3.5,fill:pcol(lv(c,'zl'))})}
   const rx=bx+bw;
   if(Rt=='spring'){cap(rx,'#475569');for(let i=0;i<5;i++)line(g,rx+6+i*5,T+10,rx+6+i*5,T+Z-10,'#94a3b8',1.5)}
@@ -478,7 +485,7 @@ function dValve(g,c,s){const G=vg(c),p=c.props,Z=G.S,T=40,mid=T+Z/2,tx=G.AW+c.sl
   if(Rt=='lever'){cap(rx,'url(#gDark)');line(g,rx+26,mid,rx+42,mid-(aR?4:16),'#475569',5);S(g,'circle',{cx:rx+42,cy:mid-(aR?4:16),r:5,fill:aR?'#3b82f6':'#e2e8f0',stroke:'#334155'})}
   if(p.L=='push'||p.L=='lever'||p.L=='roller'||p.L=='roller1'||p.L=='plock')btnRect(g,c.id+':L',lx-26,mid-18,36,36);
   if(Rt=='push'||Rt=='lever'||Rt=='plock')btnRect(g,c.id+':R',rx+22,mid-18,36,36)}
- const desc=(k>=4?k+'/2':k)+(k==3?(p.no?' NO':' NC'):'')+' · '+({push:'ปุ่มกด',lever:'คันโยก',roller:'ลูกกลิ้ง',roller1:'ลูกกลิ้งทางเดียว',plock:'ปุ่มล็อก',pilot:'ลม'}[p.L])+(k>=4?'/'+({spring:'สปริง',pilot:'ลม',push:'ปุ่มกด',lever:'คันโยก',plock:'ปุ่มล็อก'}[Rt]):'/สปริง');
+ const desc=(k>=4?k+'/2':k)+(k==3?(p.no?' NO':' NC'):'')+' · '+({push:'ปุ่มกด',lever:'คันโยก',roller:'ลูกกลิ้ง',roller1:'ลูกกลิ้งทางเดียว',plock:'ปุ่มล็อก',pilot:'ลม',tdelay:'หน่วงเวลา'}[p.L])+(k>=4?'/'+({spring:'สปริง',pilot:'ลม',push:'ปุ่มกด',lever:'คันโยก',plock:'ปุ่มล็อก'}[Rt]):'/สปริง');
  txt(g,4,12,p.name,13,INK,700);txt(g,4,26,desc,10.5,'#475569')}
 /* throttle */
 function dThr(g,c,s){const p=c.props,rot=p.rot,g2=S(g,'g',rot?{transform:'translate(76,0) rotate(90)'}:null),q=lv(c,'a'),col=pcol(q);
@@ -765,7 +772,7 @@ let palCat=0,palSel=null;
 const PAL=[['💨 ลม',[['แหล่งจ่ายลมอัด','supply'],['ชุด FRL (กรอง-ปรับ-หล่อลื่น)','frl'],['วาล์วลดความดัน (Regulator)','reg',{set:4}],['มาตรวัดความดัน','gauge']]],
  ['🏭 ระบบผลิตลม',[['เครื่องอัดลมแบบลูกสูบชั้นเดียว','comp',{ct:'piston'}],['เครื่องอัดลมแบบลูกสูบสองชั้น','comp',{ct:'piston2'}],['เครื่องอัดลมแบบไดอะแฟรม','comp',{ct:'diaph'}],['เครื่องอัดลมแบบใบพัดเลื่อน','comp',{ct:'vane'}],['เครื่องอัดลมแบบสกรู','comp',{ct:'screw'}],['ถังเก็บลมอัด (Air Receiver)','tank'],['วาล์วปิด-เปิดลม (Shut-off)','ball'],['ตัวกรองลม (Air Filter)','filter'],['ตัวดักน้ำ (ปล่อยมือ)','wsep'],['ตัวดักน้ำ (อัตโนมัติ)','wsep',{auto:true}],['ตัวปรับความดัน (Regulator)','reg',{set:4}],['ตัวผสมน้ำมันหล่อลื่น (Lubricator)','lub'],['มาตรวัดความดัน','gauge']]],
  ['🔩 กระบอกสูบ',[['กระบอกสูบทางเดียว (สปริงกลับ)','cyl',{dbl:false}],['กระบอกสูบสองทาง','cyl',{dbl:true}],['กระบอกสูบโรตารี (แร็ค-พิเนียน)','cyl',{dbl:true,rot:true}],['มอเตอร์ลมใบพัด ทิศทางเดียว','motor',{mt:'vane'}],['มอเตอร์ลมใบพัด 2 ทิศทาง','motor',{mt:'vane',dir2:true}],['มอเตอร์ลมลูกสูบ ทิศทางเดียว','motor',{mt:'piston'}],['มอเตอร์ลมลูกสูบ 2 ทิศทาง','motor',{mt:'piston',dir2:true}]]],
- ['🎛 วาล์ว',[['3/2 ปุ่มกด NC','valve',{L:'push'}],['3/2 คันโยก NC','valve',{L:'lever'}],['3/2 ลูกกลิ้ง NC (ลิมิต)','valve',{L:'roller'}],['3/2 ควบคุมด้วยลม NC','valve',{L:'pilot'}],['3/2 ปุ่มกด NO','valve',{L:'push',no:true}],['5/2 ปุ่มกด/สปริง','valve',{kind:'5/2',L:'push',Rt:'spring'}],['5/2 ลูกกลิ้ง/สปริง','valve',{kind:'5/2',L:'roller',Rt:'spring'}],['5/2 ลม/สปริง','valve',{kind:'5/2',L:'pilot',Rt:'spring'}],['5/2 ลม 2 ด้าน (จำสถานะ)','valve',{kind:'5/2',L:'pilot',Rt:'pilot'}],['5/2 ปุ่มกด 2 ด้าน','valve',{kind:'5/2',L:'push',Rt:'push'}],['5/2 คันโยก 2 ด้าน','valve',{kind:'5/2',L:'lever',Rt:'lever'}],['3/2 ปุ่มกดมีตัวล็อก NC','valve',{L:'plock'}],['3/2 ลูกกลิ้งทางเดียว NC (ลิ้นลมช่วยกลับ)','valve',{L:'roller1'}],['4/2 ปุ่มกด/สปริง','valve',{kind:'4/2',L:'push',Rt:'spring'}],['4/2 ลม/สปริง','valve',{kind:'4/2',L:'pilot',Rt:'spring'}],['4/2 ลม 2 ด้าน (จำสถานะ)','valve',{kind:'4/2',L:'pilot',Rt:'pilot'}],['4/2 ปุ่มกด 2 ด้าน','valve',{kind:'4/2',L:'push',Rt:'push'}],['5/2 ปุ่มกดมีตัวล็อก/สปริง','valve',{kind:'5/2',L:'plock',Rt:'spring'}],['5/2 ลูกกลิ้งทางเดียว/ลม','valve',{kind:'5/2',L:'roller1',Rt:'pilot'}]]],
+ ['🎛 วาล์ว',[['3/2 ปุ่มกด NC','valve',{L:'push'}],['3/2 คันโยก NC','valve',{L:'lever'}],['3/2 ลูกกลิ้ง NC (ลิมิต)','valve',{L:'roller'}],['3/2 ควบคุมด้วยลม NC','valve',{L:'pilot'}],['3/2 หน่วงเวลา NC (วาล์วหน่วงเวลา)','valve',{L:'tdelay',td:3}],['3/2 หน่วงเวลา NO','valve',{L:'tdelay',td:3,no:true}],['3/2 ปุ่มกด NO','valve',{L:'push',no:true}],['5/2 ปุ่มกด/สปริง','valve',{kind:'5/2',L:'push',Rt:'spring'}],['5/2 ลูกกลิ้ง/สปริง','valve',{kind:'5/2',L:'roller',Rt:'spring'}],['5/2 ลม/สปริง','valve',{kind:'5/2',L:'pilot',Rt:'spring'}],['5/2 ลม 2 ด้าน (จำสถานะ)','valve',{kind:'5/2',L:'pilot',Rt:'pilot'}],['5/2 ปุ่มกด 2 ด้าน','valve',{kind:'5/2',L:'push',Rt:'push'}],['5/2 คันโยก 2 ด้าน','valve',{kind:'5/2',L:'lever',Rt:'lever'}],['3/2 ปุ่มกดมีตัวล็อก NC','valve',{L:'plock'}],['3/2 ลูกกลิ้งทางเดียว NC (ลิ้นลมช่วยกลับ)','valve',{L:'roller1'}],['4/2 ปุ่มกด/สปริง','valve',{kind:'4/2',L:'push',Rt:'spring'}],['4/2 ลม/สปริง','valve',{kind:'4/2',L:'pilot',Rt:'spring'}],['4/2 ลม 2 ด้าน (จำสถานะ)','valve',{kind:'4/2',L:'pilot',Rt:'pilot'}],['4/2 ปุ่มกด 2 ด้าน','valve',{kind:'4/2',L:'push',Rt:'push'}],['5/2 ปุ่มกดมีตัวล็อก/สปริง','valve',{kind:'5/2',L:'plock',Rt:'spring'}],['5/2 ลูกกลิ้งทางเดียว/ลม','valve',{kind:'5/2',L:'roller1',Rt:'pilot'}]]],
  ['🔗 ข้อต่อ',[['ข้อต่อตรง','union'],['ข้อต่อข้อศอก 90°','elbow'],['ข้อต่อ T (3 ทาง)','tee'],['ข้อต่อ 4 ทาง (กากบาท)','cross'],['ปลั๊กอุด','plug'],['ตัวกระจายลม (Manifold)','manifold'],['ตัวเก็บเสียง (Silencer)','silencer']]],
  ['🌀 ควบคุมการไหล',[['วาล์วปรับความเร็ว (GRU)','throttle'],['ลิ้นกันกลับ (Check)','check'],['ลิ้นระบายเร็ว (Quick Exhaust)','qex'],['วาล์ว OR (Shuttle)','or'],['วาล์ว AND (สองความดัน)','and']]]];
 function thumb(type,props){const c={id:'tmp',type,x:0,y:0,props:Object.assign(DEFS[type].props(),props||{},{name:''}),pos:0,slide:0,s:0,lat:{}};
@@ -829,7 +836,8 @@ function refreshProps(){const P=$('tpP');P.textContent='';
    fld('🔁 เปลี่ยนรุ่นวาล์ว',selb([['-1',cur<0?'(กำหนดเอง)':'— เลือกรุ่น —'],...VL.map((i,n)=>[''+n,i[0]])],''+cur,v=>{if(v<0)return;pushH();Object.assign(p,{kind:'3/2',no:false,Rt:'spring'},VL[v][2]);c.s=0;c.lat={};pruneWires(c);netsDirty=true;refreshProps()}))}
   fld('ชนิด',selb([['3/2','3/2'],['4/2','4/2'],['5/2','5/2']],p.kind,v=>{p.kind=v;if(v=='5/2'&&p.L=='roller'){}pruneWires(c);refreshProps()}));
   if(k==3)fld('ปกติ',selb([['nc','ปิด (NC)'],['no','เปิด (NO)']],p.no?'no':'nc',v=>{p.no=v=='no';refreshProps()}));
-  fld(k>=4?'ด้านซ้าย (14)':'ตัวสั่งงาน',selb([['push','ปุ่มกด (ปล่อยคืน)'],['lever','คันโยก (ค้างสถานะ)'],['plock','ปุ่มกดมีตัวล็อกตำแหน่ง'],['roller','ลูกกลิ้ง/ลิมิต'],['roller1','ลูกกลิ้งทางเดียว (ลิ้นลมช่วยกลับ)'],['pilot','ควบคุมด้วยลม']],p.L,v=>{p.L=v;pruneWires(c);refreshProps()}));
+  fld(k>=4?'ด้านซ้าย (14)':'ตัวสั่งงาน',selb([['push','ปุ่มกด (ปล่อยคืน)'],['lever','คันโยก (ค้างสถานะ)'],['plock','ปุ่มกดมีตัวล็อกตำแหน่ง'],['roller','ลูกกลิ้ง/ลิมิต'],['roller1','ลูกกลิ้งทางเดียว (ลิ้นลมช่วยกลับ)'],['pilot','ควบคุมด้วยลม'],...(k==3?[['tdelay','หน่วงเวลาด้วยลม (รูหรี่+ถังพัก)']]:[])],p.L,v=>{p.L=v;pruneWires(c);refreshProps()}));
+  if(p.L=='tdelay')fld('เวลาหน่วง '+(p.td||3)+' วินาที',inp('range',p.td||3,v=>{p.td=+v},{min:.5,max:15,step:.5}));
   if(k>=4)fld('ด้านขวา (12)',selb([['spring','สปริง'],['pilot','ควบคุมด้วยลม'],['push','ปุ่มกด'],['plock','ปุ่มกดมีตัวล็อก'],['lever','คันโยก']],p.Rt,v=>{p.Rt=v;pruneWires(c);refreshProps()}));
   if(p.L=='roller'||p.L=='roller1'){const cy=comps.filter(x=>x.type=='cyl');fld('ชนกับกระบอก',selb([['','— ไม่ระบุ (กดเอง) —'],...cy.map(x=>[x.id,x.props.name])],p.att,v=>{p.att=v}));fld('ที่ตำแหน่ง',selb([['start','ต้นช่วงชัก (ถอยสุด)'],['end','ปลายช่วงชัก (ยื่นสุด)']],p.at,v=>{p.at=v}))}}
  {const k=c.type=='cyl'&&p.rot?INFO_ROT:INFO[c.type];if(k)add('<small style="display:block;margin-top:8px">📘 '+k+'</small>','dsc')}
@@ -934,7 +942,7 @@ function validate(){
   if(c.type=='valve'){const g=vg(c);
    miss('e','1','พอร์ต 1 (ลมเข้า) ยังไม่ได้ต่อ');
    if(g.k==3)miss('w','2','พอร์ต 2 (ช่องใช้งาน) ยังไม่ได้ต่อ');else{miss('w','4','พอร์ต 4 ยังไม่ได้ต่อ');miss('w','2','พอร์ต 2 ยังไม่ได้ต่อ')}
-   if(p.L=='pilot')miss('w','zl','ลมสัญญาณด้านซ้ายยังไม่ได้ต่อ – วาล์วจะไม่สลับด้วยลม');
+   if(p.L=='pilot'||p.L=='tdelay')miss('w','zl','ลมสัญญาณด้านซ้ายยังไม่ได้ต่อ – วาล์วจะไม่สลับด้วยลม');
    if(g.k>=4&&p.Rt=='pilot')miss('w','zr','ลมสัญญาณด้านขวายังไม่ได้ต่อ – วาล์วจะไม่สลับด้วยลม');
    if((p.L=='roller'||p.L=='roller1')&&!p.att)add('i',`${nm(c)}: ลูกกลิ้งยังไม่ได้ตั้งให้ชนกับกระบอกสูบ (กดเองได้เท่านั้น)`,[c.id]);
    if(hasSup){if(wired(key(c,'1'))&&!P.has(net(c,'1')))add('e',`${nm(c)}: พอร์ต 1 ไม่ได้รับลมอัดจากแหล่งจ่าย`,[c.id],[key(c,'1')]);
@@ -1121,7 +1129,13 @@ const PRE=[
  w:[['sup.out','frl.in'],['frl.out','m.in'],['m.o1','v2.1'],['m.o2','v1.1'],['m.o3','v3.1'],['v2.2','v1.zl'],['v3.2','v1.zr'],['v1.4','q.in'],['q.out','cyl.A'],['v1.2','g.b'],['g.a','cyl.B']],
  obj:'ปฏิบัติงานควบคุมกระบอกสูบสองทางด้วยวาล์วระบายลมเร็ว (1.01) ร่วมกับวาล์วปรับอัตราไหลทางเดียว (1.02)',
  st:['กดปุ่ม 1.2 แล้วปล่อย: 1.1 สลับ ลมผ่านวาล์วระบายลมเร็ว 1.01 เข้าด้านหลังกระบอกสูบ ยื่นออก โดยลมด้านหน้าต้องไหลผ่านรูหรี่ของ 1.02 จึงเคลื่อนที่ช้าลง','กดปุ่ม 1.3 แล้วปล่อย: 1.1 สลับกลับ ลมเข้าด้านหน้าผ่านลิ้นกันกลับของ 1.02 ได้เร็ว ลมด้านหลังระบายออกที่ 1.01 โดยตรง กระบอกสูบถอยกลับเร็วมาก','ปรับค่ารูหรี่ที่ 1.02 แล้วเปรียบเทียบความเร็วช่วงยื่น','บันทึกผลของวาล์ว 1.2, 1.3, 1.1 ลงตาราง'],
- q:['วาล์วระบายลมเร็วช่วยเพิ่มความเร็วของกระบอกสูบได้อย่างไร','ติดวาล์วระบายลมเร็วไว้ใกล้กระบอกสูบเพราะเหตุใด','ความเร็วช่วงยื่นกับช่วงถอยต่างกันเพราะเหตุใด']}];
+ q:['วาล์วระบายลมเร็วช่วยเพิ่มความเร็วของกระบอกสูบได้อย่างไร','ติดวาล์วระบายลมเร็วไว้ใกล้กระบอกสูบเพราะเหตุใด','ความเร็วช่วงยื่นกับช่วงถอยต่างกันเพราะเหตุใด']},
+{t:'23) ใบงาน 6/7 – กระบอกสูบสองทาง ด้วยวาล์วหน่วงเวลา',
+ c:[['sup','supply',20,520,{'name':'0.1'}],['frl','frl',140,518],['m','manifold',290,520],['v2','valve',90,360,{'name':'1.2','L':'push'}],['v1','valve',380,260,{'kind':'5/2','L':'pilot','Rt':'pilot','name':'1.1'}],['v3','valve',640,360,{'name':'1.3','L':'tdelay','td':3}],['cyl','cyl',350,10,{'dbl':true,'name':'A (1.0)'}],['tt','tee',440,170]],
+ w:[['sup.out','frl.in'],['frl.out','m.in'],['m.o1','v2.1'],['m.o2','v1.1'],['m.o3','v3.1'],['v2.2','v1.zl'],['v3.2','v1.zr'],['v1.4','tt.a'],['tt.b','cyl.A'],['tt.c','v3.zl'],['v1.2','cyl.B']],
+ obj:'ปฏิบัติงานควบคุมกระบอกสูบทำงานสองทางด้วยวาล์วหน่วงเวลา (1.3 = วาล์ว 3/2 NC ควบคุมด้วยลม + รูหรี่ปรับอัตราไหล + ถังพักลม)',
+ st:['กดปุ่ม 1.2 แล้วปล่อย: ลมสัญญาณเข้า Z ของ 1.1 สลับตำแหน่ง ลมเข้าพอร์ต A ดันกระบอกสูบยื่นออก','ลมที่พอร์ต A ถูกส่งผ่านรูหรี่เข้าถังพักของ 1.3 สังเกตแถบเวลาบนวาล์ว 1.3 ค่อย ๆ เต็ม (ตั้งเวลาหน่วงที่แผงคุณสมบัติของ 1.3)','เมื่อครบเวลาที่ตั้ง 1.3 สลับตำแหน่ง ส่งลมเข้า Y ของ 1.1 สลับกลับ กระบอกสูบถอยกลับเอง','ลองปรับเวลาหน่วง 1.5 / 3 / 6 วินาที แล้วเทียบเวลาที่กระบอกสูบค้างอยู่ด้านยื่น','บันทึกผลของวาล์ว 1.2, 1.1, 1.3 ลงตาราง (กดปุ่ม / ปล่อยปุ่ม)'],
+ q:['วาล์วหน่วงเวลาประกอบด้วยอุปกรณ์อะไรบ้าง','ต้องการให้กระบอกสูบค้างนานขึ้นต้องปรับอย่างไร','ถ้ากดปุ่ม 1.2 ค้างไว้ตลอด กระบอกสูบจะเป็นอย่างไร เพราะเหตุใด']}];
 const GEN='<b>Pneumatic Circuit by Suriya PTC</b><p>เลือกตัวอย่างวงจรจากเมนูด้านบนเพื่อดูใบงาน หรือสร้างวงจรเองจากชิ้นส่วนด้านซ้าย</p><h4>รหัสพอร์ตตามมาตรฐาน ISO</h4><ul><li>1 = ลมเข้า (P)</li><li>2, 4 = ช่องใช้งาน (A, B)</li><li>3, 5 = ช่องระบายลม (R, S)</li><li>12, 14 = พอร์ตลมสัญญาณ (1→2, 1→4)</li></ul>';
 let curPre=-1;
 function loadPre(i){
